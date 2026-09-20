@@ -37,10 +37,10 @@ PopFun requires Nextflow plus one supported execution backend.
 
 By default, **PopFun** performs the following steps:
 
-1. **Reference Preparation**: Automatically decompresses the reference (if provided as `.fasta.gz`) and generates missing `.fai`, `.dict`, and aligner index directories (`bwa-mem2` or `bowtie2`) if not provided by the user.
+1. **Reference Preparation**: Automatically decompresses the reference (if provided as `.fasta.gz`) and generates missing `.fai`, `.dict`, and aligner index directories (`bwa-mem2`, `minibwa`, or `bowtie2`) if not provided by the user.
 2. **Read QC & Trimming**: `fastp` (default) OR `Trimmomatic` (with `FastQC`).
 3. **Experimental K-mer Analysis (Optional)**: If `--kmer_analysis true`, PopFun sketches the QC-filtered reads with `sourmash`, compares isolate signatures to summarize nucleotide/genetic diversity, and runs `kat` histogram/GC-bias analyses for genome-size, ploidy, and contamination screening.
-4. **Read Alignment**: `bwa-mem2` (default) or `bowtie2`.
+4. **Read Alignment**: `bwa-mem2` (default), `minibwa`, or `bowtie2`.
 5. **BAM Processing**:
     * Merges multiple libraries belonging to the same sample (`samtools`).
     * Marks optical/PCR duplicates (`bamsormadup` by default, with optional `GATK MarkDuplicates`, `sambamba`, or `FastDup`).
@@ -103,6 +103,19 @@ By default, **PopFun** performs the following steps:
 
 PopFun allows you to bypass expensive steps, such as indexing and alignment, by providing pre-built index directories, or using pre-aligned `bam` files as input, and allows fine-grained control over workflow logic and tool arguments (see details in the [Usage Notes](#key-parameters-and-usage-notes) section below).
 
+**Example: Run with minibwa:**
+
+```bash
+    nextflow run <path_of_popfun>/main.nf \
+        -profile docker \
+        --input samplesheet.csv \
+        --ref data/reference.fa \
+        --aligner minibwa \
+        --minibwa_args "-x sr"
+```
+
+Minibwa indexes are different from BWA-mem2 indexes. A directory supplied with `--minibwa_index` must contain the matching reference prefix and its `.l2b`/`.mbw` files; an existing BWA-mem2 index directory cannot be reused. Minibwa is intended for short reads and accurate long reads and does not support spliced alignment or alternate haplotypes.
+
 **Example: Providing pre-built indices, annotations, and custom trimming arguments:**
 
 ```bash
@@ -129,6 +142,7 @@ PopFun allows you to bypass expensive steps, such as indexing and alignment, by 
 * `--outdir`: Output directory for pipeline results (Default: `results`).
 * `--annotation`: (Optional) Path to `.gff`, `.gff3`, or `.bed` for targeted Qualimap QC.
 * `--bwa_index`: (Optional) Path to pre-built BWA-mem2 index directory.
+* `--minibwa_index`: (Optional) Path to a pre-built minibwa index directory containing the reference prefix and `.l2b`/`.mbw` files. Minibwa indexes are not compatible with BWA-mem2 indexes.
 * `--bowtie2_index`: (Optional) Path to pre-built Bowtie2 index directory.
 
 #### Tool Selection & Workflow Logic
@@ -136,7 +150,7 @@ PopFun allows you to bypass expensive steps, such as indexing and alignment, by 
 * `--start_at`: `qc` (default), `alignment`, or `call`. With `--start_at call`, the samplesheet must include a `bam` column and duplicate marking still runs before variant calling. Input BAMs are auto-indexed when a matching sidecar index is not present.
 * `--stop_at`: Final analysis stage to execute before the always-on final MultiQC aggregation: `qc`, `alignment`, `call`, `filter` (default), or `popgen`. For example, `--stop_at qc` runs QC plus MultiQC, while `--stop_at filter` runs through filtering plus MultiQC.
 * `--trimmer`: `fastp` (default) or `trimmomatic` (which will then use FastQC for QC).
-* `--aligner`: `bwa-mem2` (default) or `bowtie2`.
+* `--aligner`: `bwa-mem2` (default), `minibwa`, or `bowtie2`. Minibwa uses its native `map` command and a separate index format.
 * `--markdup_tool`: `bamsormadup` (default), `gatk`, `sambamba`, or `fastdup`.
 * `--kmer_analysis`: Enable the experimental k-mer QC branch using `sourmash` and `kat` (`false` by default). This branch requires read inputs, so it is not supported with `--start_at call`.
 * `--save_bams` controls which BAM files are published to `results/aligned`: `none` (default) publishes no BAMs, `merged` publishes only merged BAMs under `results/aligned/merged`, and `all` publishes both individual aligned BAM/BAI pairs under `results/aligned/ind` and merged BAMs under `results/aligned/merged`.
@@ -157,6 +171,7 @@ PopFun allows you to bypass expensive steps, such as indexing and alignment, by 
 * `--kmer_sourmash_k`: Legacy sourmash-only k-mer size override (Default: `31`). `--kmer` takes precedence when set.
 * `--kmer_sourmash_scaled`: Scaled downsampling factor used for sourmash sketching (Default: `1000`).
 * `--bwa_args`: Additional arguments passed to BWA-mem2 (Default: empty).
+* `--minibwa_args`: Additional arguments passed to minibwa `map` (Default: empty). These options are not interchangeable with `--bwa_args`.
 * `--bowtie2_args`: Additional arguments passed to Bowtie2 (Default: empty).
 * `--gatk_args`: Additional arguments passed to GATK HaplotypeCaller (Default: empty).
 * `--freebayes_args`: Additional arguments passed to Freebayes (Default: `--genotype-qualities --use-best-n-alleles 4`). Keep `--genotype-qualities` enabled so `GQ` fields are emitted for downstream genotype-based filtering. The default `--use-best-n-alleles 4` acts as a conservative runtime guard in low-complexity or ultra-high-coverage regions. In population mode, these arguments are forwarded to each chromosome-level Freebayes region fan-out task. Additional upstream tuning options are documented in the [Freebayes performance tuning guide](https://github.com/freebayes/freebayes?tab=readme-ov-file#performance-tuning). See more Freebayes options in the [Freebayes Parameters](#freebayes-parameters) section below.
@@ -245,10 +260,10 @@ Generated VCF filenames follow the same caller-prefix convention. Common example
 
 PopFun utilizes the following open-source tools via [Bioconda](https://bioconda.github.io/) and [Biocontainers](https://biocontainers.pro/):
 
-* [Fastp](https://github.com/OpenGene/fastp) [1.3.0] / [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) [0.12.1] / [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic) [0.40]
-* [BWA-mem2](https://github.com/bwa-mem2/bwa-mem2) [2.3] / [Bowtie2](https://bowtie-mac.sourceforge.net/bowtie2/index.shtml) [2.5.5]
-* [Samtools](http://www.htslib.org/) [1.23.1] / [BCFtools](http://samtools.github.io/bcftools/) [1.23.1]
-* [GATK4](https://gatk.broadinstitute.org/hc/en-us) [4.6.2.0]
+* [Fastp](https://github.com/OpenGene/fastp) [1.3.7] / [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) [0.12.1] / [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic) [0.41]
+* [BWA-mem2](https://github.com/bwa-mem2/bwa-mem2) [2.3] / [minibwa](https://github.com/lh3/minibwa) [0.7] / [Bowtie2](https://bowtie-mac.sourceforge.net/bowtie2/index.shtml) [2.5.5]
+* [Samtools](http://www.htslib.org/) [1.24] / [BCFtools](http://samtools.github.io/bcftools/) [1.24]
+* [GATK4](https://gatk.broadinstitute.org/hc/en-us) [4.7.0.0]
 * [biobambam2 (bamsormadup)](https://gitlab.com/german.tischler/biobambam2) [2.0.185]
 * [Sambamba](https://lomereiter.github.io/sambamba/) [1.0.1]
 * [Mosdepth](https://github.com/brentp/mosdepth) [0.3.14]
@@ -258,7 +273,8 @@ PopFun utilizes the following open-source tools via [Bioconda](https://bioconda.
 * [BEDOPS](https://bedops.readthedocs.io/en/latest/) [2.4.42] (gff2bed)
 * [Qualimap](http://qualimap.conesalab.org/) [2.3]
 * [MultiQC](https://multiqc.info/) [1.35]
-* [IQ-TREE](http://www.iqtree.org/) [2.4.0] / [MrBayes](http://nbisweden.github.io/MrBayes/) [3.2.7]
+* [IQ-TREE](http://www.iqtree.org/) [3.1.3] / [MrBayes](http://nbisweden.github.io/MrBayes/) [3.2.7]
+* [Sourmash](https://github.com/sourmash-bio/sourmash) [4.9.4] / [KAT](https://github.com/TGAC/KAT) [2.4.2]
 
 *This pipeline leverages the module patterns and configuration standards developed by the nf-core community.*
 

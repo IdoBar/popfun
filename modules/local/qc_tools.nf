@@ -22,8 +22,8 @@ def canonicalSampleLibraryId = { meta ->
 process FASTP {
     tag "${meta.unit_id ?: meta.library ?: meta.id}"
     label 'mc_medium'
-    conda "bioconda::fastp=1.3.0"
-    container 'quay.io/biocontainers/fastp:1.3.0--h43da1c4_0'
+    conda "bioconda::fastp=1.3.7"
+    container 'quay.io/biocontainers/fastp:1.3.7'
     
     input:
         tuple val(meta), path(read1), path(read2)
@@ -58,8 +58,8 @@ process FASTQC {
 process TRIMMOMATIC {
     tag "${meta.unit_id ?: meta.library ?: meta.id}"
     label 'mc_medium'
-    conda "bioconda::trimmomatic=0.40"
-    container 'quay.io/biocontainers/trimmomatic:0.40--hdfd78af_0'
+    conda "bioconda::trimmomatic=0.41"
+    container 'quay.io/biocontainers/trimmomatic:0.41--hdfd78af_0'
     
     input:
         tuple val(meta), path(read1), path(read2)

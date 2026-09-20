@@ -287,9 +287,9 @@ def write_alignment_files(vcf_path, sample_names):
 
 
 def run_iqtree_ml():
-    iqtree_bin = shutil.which('iqtree2') or shutil.which('iqtree')
+    iqtree_bin = shutil.which('iqtree3') or shutil.which('iqtree2') or shutil.which('iqtree')
     if not iqtree_bin:
-        raise RuntimeError('Neither iqtree2 nor iqtree was found in PATH. Install IQ-TREE for --tree-method ml.')
+        raise RuntimeError('Neither iqtree3, iqtree2, nor iqtree was found in PATH. Install IQ-TREE for --tree-method ml.')
     run_cmd([iqtree_bin, '-s', 'popgen_alignment.fasta', '-m', 'GTR+ASC+G', '-nt', 'AUTO', '-redo', '-quiet'])
     with open('popgen_alignment.fasta.treefile') as fh:
         return fh.read().strip()
@@ -840,9 +840,9 @@ def write_alignment_files(vcf_path, sample_names):
 
 
 def run_iqtree_ml():
-    iqtree_bin = shutil.which('iqtree2') or shutil.which('iqtree')
+    iqtree_bin = shutil.which('iqtree3') or shutil.which('iqtree2') or shutil.which('iqtree')
     if not iqtree_bin:
-        raise RuntimeError('Neither iqtree2 nor iqtree was found in PATH. Install IQ-TREE for --tree-method ml.')
+        raise RuntimeError('Neither iqtree3, iqtree2, nor iqtree was found in PATH. Install IQ-TREE for --tree-method ml.')
     run_cmd([iqtree_bin, '-s', 'popgen_alignment.fasta', '-m', 'GTR+ASC+G', '-nt', 'AUTO', '-redo', '-quiet'])
     with open('popgen_alignment.fasta.treefile') as fh:
         return fh.read().strip()

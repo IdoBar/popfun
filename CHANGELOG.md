@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.5 - 2026-09-20
+
+- Added minibwa 0.7 as an alternative aligner with native indexing and mapping support via `--aligner minibwa`.
+- Added `--minibwa_index` and `--minibwa_args`; minibwa indexes are not compatible with BWA-mem2 indexes.
+- Fixed the GATK error-estimation process input contract so `--error_estimate --error_estimate_caller gatk` wires correctly.
+- Upgraded Fastp to 1.3.7, Trimmomatic to 0.41, GATK4 to 4.7.0.0, IQ-TREE to 3.1.3, Samtools to 1.24, and BCFtools to 1.24.
+- Updated the POPGEN container to provide IQ-TREE 3 through the `iqtree3` executable.
+- Synchronized MultiQC and README software-version reporting, including Sourmash 4.9.4 and KAT 2.4.2.
+
 ## v1.0.4 - 2026-06-19
 
 - Added experimental k-mer analysis branch (`--kmer_analysis`): per-sample sourmash sketching/comparison and KAT hist/GCP analyses, with results included in MultiQC.

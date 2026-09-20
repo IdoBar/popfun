@@ -28,7 +28,22 @@
           "minimum": 1,
           "description": "k-mer size used in the experimental k-mer branch (sourmash and KAT)."
         },
-        "aligner": { "type": "string", "enum": ["bwa-mem2", "bowtie2"], "default": "bwa-mem2" },
+        "aligner": {
+          "type": "string",
+          "enum": ["bwa-mem2", "minibwa", "bowtie2"],
+          "default": "bwa-mem2",
+          "description": "Read aligner. minibwa uses its own index format and native map command; BWA-mem2 indexes are not compatible."
+        },
+        "minibwa_index": {
+          "type": ["string", "null"],
+          "default": null,
+          "description": "Optional path to a pre-built minibwa index directory containing the reference prefix and .l2b/.mbw files."
+        },
+        "minibwa_args": {
+          "type": "string",
+          "default": "",
+          "description": "Additional arguments passed to minibwa map."
+        },
         "caller": { "type": "string", "enum": ["gatk", "freebayes", "ensemble"], "default": "freebayes" },
         "ensemble_matcher": {
           "type": "string",

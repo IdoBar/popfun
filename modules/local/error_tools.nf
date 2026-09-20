@@ -22,8 +22,8 @@ def canonicalSampleLibraryId = { meta ->
 process MARK_DUPLICATES_LIB {
     tag "${meta.unit_id ?: meta.library ?: meta.id}"
     label 'sc_medium'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+        conda "bioconda::gatk4=4.7.0.0"
+        container 'broadinstitute/gatk:4.7.0.0'
 
     input:
     tuple val(meta), path(bam)
@@ -90,8 +90,8 @@ process MARK_DUPLICATES_LIB_SAMBAMBA {
 process MARK_DUPLICATES_LIB_FASTDUP {
     tag "${meta.unit_id ?: meta.library ?: meta.id}"
     label 'mc_medium'
-    conda "bioconda::fastdup=1.0.0 bioconda::samtools=1.23.1"
-    container 'ghcr.io/idobar/fastdup:latest'
+        conda "bioconda::fastdup=1.0.0 bioconda::samtools=1.24"
+        container 'ghcr.io/idobar/fastdup:latest'
 
     input:
     tuple val(meta), path(bam)
@@ -111,14 +111,13 @@ process MARK_DUPLICATES_LIB_FASTDUP {
 process GATK_CALL_LIB {
     tag "${meta.unit_id ?: meta.library ?: meta.id}"
     label 'sc_medium'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+        conda "bioconda::gatk4=4.7.0.0"
+        container 'broadinstitute/gatk:4.7.0.0'
 
     input:
     tuple val(meta), path(bam), path(bai)
     path ref
     path ref_idx 
-    path bai_split_script
     path ref_dict 
 
     output:

@@ -1,6 +1,6 @@
 include { FASTP; FASTQC; TRIMMOMATIC } from '../modules/local/qc_tools'
-include { BWA_ALIGN; BOWTIE2_ALIGN; SAMTOOLS_SORT_ALIGN } from '../modules/local/aligners'
-include { DECOMPRESS_FASTA; SAMTOOLS_FAIDX; GATK_DICTIONARY; BWA_INDEX; BOWTIE2_INDEX } from '../modules/local/reference_prep'
+include { BWA_ALIGN; MINIBWA_ALIGN; BOWTIE2_ALIGN; SAMTOOLS_SORT_ALIGN } from '../modules/local/aligners'
+include { DECOMPRESS_FASTA; SAMTOOLS_FAIDX; GATK_DICTIONARY; BWA_INDEX; MINIBWA_INDEX; BOWTIE2_INDEX } from '../modules/local/reference_prep'
 include { GFF_TO_BED } from '../modules/local/annotation_prep'
 include { FREEBAYES_SPLIT_REGIONS; FREEBAYES_COVERAGE_SAMBAMBA; FREEBAYES_COVERAGE_MOSDEPTH; FREEBAYES_SPLIT_REGIONS_COVERAGE; FREEBAYES_SPLIT_REGIONS_MOSDEPTH } from '../modules/local/genome_regions'
 include { SAMTOOLS_MERGE; SAMTOOLS_INDEX_INPUT_BAM; MARK_DUPLICATES; MARK_DUPLICATES_BAMSORMADUP; MARK_DUPLICATES_SAMBAMBA; MARK_DUPLICATES_FASTDUP; QUALIMAP } from '../modules/local/bam_tools'
@@ -19,6 +19,7 @@ workflow POPFUN {
     def step_order = [qc: 1, alignment: 2, call: 3, filter: 4, popgen: 5]
     def valid_start_steps = ['qc', 'alignment', 'call']
     def valid_stop_steps = ['qc', 'alignment', 'call', 'filter', 'popgen']
+    def valid_aligners = ['bwa-mem2', 'minibwa', 'bowtie2']
     def valid_markdup_tools = ['gatk', 'bamsormadup', 'sambamba', 'fastdup']
     def valid_callers = ['freebayes', 'gatk', 'ensemble']
     def valid_ensemble_matchers = ['bcftools', 'rtg']
@@ -44,6 +45,9 @@ workflow POPFUN {
     }
     if (!valid_stop_steps.contains(params.stop_at)) {
         error "Invalid --stop_at '${params.stop_at}'. Supported values: ${valid_stop_steps.join(', ')}"
+    }
+    if (!valid_aligners.contains(params.aligner)) {
+        error "Invalid --aligner '${params.aligner}'. Supported values: ${valid_aligners.join(', ')}"
     }
     if (!valid_markdup_tools.contains(params.markdup_tool)) {
         error "Invalid --markdup_tool '${params.markdup_tool}'. Supported values: ${valid_markdup_tools.join(', ')}"
@@ -304,6 +308,9 @@ workflow POPFUN {
         if (params.aligner == 'bwa-mem2') {
             if (params.bwa_index && file(params.bwa_index).exists()) { ch_align_index = Channel.value(file(params.bwa_index)) }
             else { BWA_INDEX(ch_ref); ch_align_index = BWA_INDEX.out.index }
+        } else if (params.aligner == 'minibwa') {
+            if (params.minibwa_index && file(params.minibwa_index).exists()) { ch_align_index = Channel.value(file(params.minibwa_index)) }
+            else { MINIBWA_INDEX(ch_ref); ch_align_index = MINIBWA_INDEX.out.index }
         } else {
             if (params.bowtie2_index && file(params.bowtie2_index).exists()) { ch_align_index = Channel.value(file(params.bowtie2_index)) }
             else { BOWTIE2_INDEX(ch_ref); ch_align_index = BOWTIE2_INDEX.out.index }
@@ -339,6 +346,10 @@ workflow POPFUN {
         BWA_ALIGN(ch_reads, ch_align_index, ref_prefix)
         SAMTOOLS_SORT_ALIGN(BWA_ALIGN.out.sam)
         ch_bams = SAMTOOLS_SORT_ALIGN.out.bam 
+    } else if (params.aligner == 'minibwa') {
+        MINIBWA_ALIGN(ch_reads, ch_align_index, ref_prefix)
+        SAMTOOLS_SORT_ALIGN(MINIBWA_ALIGN.out.sam)
+        ch_bams = SAMTOOLS_SORT_ALIGN.out.bam
     } else {
         BOWTIE2_ALIGN(ch_reads, ch_align_index, ref_prefix)
         SAMTOOLS_SORT_ALIGN(BOWTIE2_ALIGN.out.sam)

@@ -3,8 +3,8 @@
 process DECOMPRESS_FASTA {
     tag "$fasta"
     label 'sc_small'
-    conda "bioconda::samtools=1.23.1"
-    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+        conda "bioconda::samtools=1.24"
+        container 'quay.io/biocontainers/samtools:1.24--h9dcdb79_1'
 
     input:
     path fasta
@@ -21,8 +21,8 @@ process DECOMPRESS_FASTA {
 process SAMTOOLS_FAIDX {
     tag "$fasta"
     label 'sc_small'
-    conda "bioconda::samtools=1.23.1"
-    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+        conda "bioconda::samtools=1.24"
+        container 'quay.io/biocontainers/samtools:1.24--h9dcdb79_1'
 
     input:
     path fasta
@@ -39,8 +39,8 @@ process SAMTOOLS_FAIDX {
 process GATK_DICTIONARY {
     tag "$fasta"
     label 'sc_small'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+        conda "bioconda::gatk4=4.7.0.0"
+        container 'broadinstitute/gatk:4.7.0.0'
 
     input:
     path fasta
@@ -89,5 +89,22 @@ process BOWTIE2_INDEX {
     """
     mkdir bowtie2_index
     bowtie2-build --threads ${task.cpus} "$fasta" "bowtie2_index/${fasta.name}"
+    """
+}
+
+process MINIBWA_INDEX {
+    tag "$fasta"
+    label 'sc_medium'
+    conda "bioconda::minibwa=0.7"
+    container 'quay.io/biocontainers/minibwa:0.7--h118bc1c_0'
+
+    input: path fasta
+    output: path "minibwa_index", emit: index
+
+    script:
+    """
+    mkdir minibwa_index
+    cp "$fasta" "minibwa_index/${fasta.name}"
+    minibwa index -t ${task.cpus} "minibwa_index/${fasta.name}"
     """
 }

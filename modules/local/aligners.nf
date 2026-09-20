@@ -63,11 +63,33 @@ process BOWTIE2_ALIGN {
     """
 }
 
+process MINIBWA_ALIGN {
+    tag "${meta.unit_id ?: meta.library ?: meta.id}"
+    label 'mc_large'
+    conda "bioconda::minibwa=0.7"
+    container 'quay.io/biocontainers/minibwa:0.7--h118bc1c_0'
+
+    input:
+        tuple val(meta), path(read1), path(read2)
+        path index_dir
+        val prefix
+
+    output: tuple val(meta), path("*.sam"), emit: sam
+
+    script:
+    def args = task.ext.args ?: ''
+    def unitId = canonicalSampleLibraryId(meta)
+    def rg = "@RG\\tID:${meta.id}.${unitId}\\tSM:${meta.id}\\tLB:${unitId}\\tPL:ILLUMINA"
+    """
+    minibwa map -t ${task.cpus} -R '$rg' $args "${index_dir}/${prefix}" "$read1" "$read2" > "${unitId}.sam"
+    """
+}
+
 process SAMTOOLS_SORT_ALIGN {
     tag "${meta.unit_id ?: meta.library ?: meta.id}"
     label 'mc_medium'
-    conda "bioconda::samtools=1.23.1"
-    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+    conda "bioconda::samtools=1.24"
+    container 'quay.io/biocontainers/samtools:1.24--h9dcdb79_1'
 
     input:
         tuple val(meta), path(sam)

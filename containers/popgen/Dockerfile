@@ -1,7 +1,9 @@
 # ============================================================
 # PopFun POPGEN container
-# Includes Python runtime + IQ-TREE + MrBayes
+# Includes Python runtime + IQ-TREE 3 + MrBayes
 # ============================================================
+
+FROM quay.io/biocontainers/iqtree:3.1.3--h8471819_0 AS iqtree
 
 FROM python:3.9-slim
 
@@ -20,6 +22,8 @@ RUN apt-get update \
         procps \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=iqtree /usr/local/bin/iqtree3 /usr/local/bin/iqtree3
+
 RUN pip install --no-cache-dir \
         numpy==1.23.5 \
         pysam==0.19.1
@@ -27,6 +31,7 @@ RUN pip install --no-cache-dir \
 # Sanity checks
 RUN python --version \
     && python -c "import numpy, pysam; print('python-stack-ok')" \
-    && (command -v iqtree2 || command -v iqtree) \
+    && command -v iqtree3 \
+    && iqtree3 --version \
     && command -v mb \
     && command -v ps

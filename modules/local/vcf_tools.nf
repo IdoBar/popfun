@@ -1,7 +1,7 @@
 process BCFTOOLS_MERGE {
     label 'sc_medium'
-    conda "bioconda::bcftools=1.23.1"
-    container 'quay.io/biocontainers/bcftools:1.23.1--hb2cee57_0'
+    conda "bioconda::bcftools=1.24"
+    container 'quay.io/biocontainers/bcftools:1.24--h118bc1c_2'
     input:
         path vcfs
         path tbis
@@ -17,8 +17,8 @@ process BCFTOOLS_MERGE {
 
 process BCFTOOLS_CONCAT {
     label 'sc_medium'
-    conda "bioconda::bcftools=1.23.1"
-    container 'quay.io/biocontainers/bcftools:1.23.1--hb2cee57_0'
+    conda "bioconda::bcftools=1.24"
+    container 'quay.io/biocontainers/bcftools:1.24--h118bc1c_2'
     input:
         tuple path(vcfs), path(tbis)
     output:
@@ -36,8 +36,8 @@ process BCFTOOLS_CONCAT {
 process BCFTOOLS_STATS {
     tag "$meta.id"
     label 'sc_medium'
-    conda "bioconda::bcftools=1.23.1"
-    container 'quay.io/biocontainers/bcftools:1.23.1--hb2cee57_0'
+    conda "bioconda::bcftools=1.24"
+    container 'quay.io/biocontainers/bcftools:1.24--h118bc1c_2'
     input: tuple val(meta), path(vcf)
     output: path "${meta.id}.vcf.stats", emit: stats 
     script:
@@ -48,8 +48,8 @@ process BCFTOOLS_STATS {
 
 process VCF_ENSEMBLE_COMBINE {
     label 'sc_medium'
-    conda "bioconda::bcftools=1.23.1"
-    container 'quay.io/biocontainers/bcftools:1.23.1--hb2cee57_0'
+    conda "bioconda::bcftools=1.24"
+    container 'quay.io/biocontainers/bcftools:1.24--h118bc1c_2'
     input:
         path vcf_gatk
         path tbi_gatk
@@ -156,8 +156,8 @@ process VCF_ENSEMBLE_COMBINE {
 
 process VCF_ENSEMBLE_NORMALIZE {
     label 'sc_medium'
-    conda "bioconda::bcftools=1.23.1"
-    container 'quay.io/biocontainers/bcftools:1.23.1--hb2cee57_0'
+    conda "bioconda::bcftools=1.24"
+    container 'quay.io/biocontainers/bcftools:1.24--h118bc1c_2'
     input:
         path vcf_gatk
         path tbi_gatk
@@ -281,8 +281,8 @@ process VCF_ENSEMBLE_MATCH_RTG {
 
 process VCF_ENSEMBLE_ASSEMBLE {
     label 'sc_medium'
-    conda "bioconda::bcftools=1.23.1"
-    container 'quay.io/biocontainers/bcftools:1.23.1--hb2cee57_0'
+    conda "bioconda::bcftools=1.24"
+    container 'quay.io/biocontainers/bcftools:1.24--h118bc1c_2'
     input:
         path gatk_norm_vcf
         path gatk_norm_tbi

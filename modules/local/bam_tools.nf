@@ -1,8 +1,8 @@
 process SAMTOOLS_MERGE {
     tag "$meta.id"
     label 'mc_medium'
-    conda "bioconda::samtools=1.23.1"
-    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+    conda "bioconda::samtools=1.24"
+    container 'quay.io/biocontainers/samtools:1.24--h9dcdb79_1'
     input: tuple val(meta), path(bams)
     output: tuple val(meta), path("${meta.id}.merged.bam"), emit: merged_bam
     script:
@@ -14,8 +14,8 @@ process SAMTOOLS_MERGE {
 process SAMTOOLS_INDEX_INPUT_BAM {
     tag "$meta.id"
     label 'sc_medium'
-    conda "bioconda::samtools=1.23.1"
-    container 'quay.io/biocontainers/samtools:1.23.1--ha83d96e_0'
+    conda "bioconda::samtools=1.24"
+    container 'quay.io/biocontainers/samtools:1.24--h9dcdb79_1'
     input: tuple val(meta), path(bam)
     output:
         tuple val(meta), path("${meta.id}_${meta.library}.sorted.bam"), emit: bam
@@ -30,8 +30,8 @@ process SAMTOOLS_INDEX_INPUT_BAM {
 process MARK_DUPLICATES {
     tag "$meta.id"
     label 'sc_medium'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+    conda "bioconda::gatk4=4.7.0.0"
+    container 'broadinstitute/gatk:4.7.0.0'
     input: tuple val(meta), path(bam)
     output:
         tuple val(meta), path("${meta.id}.dedup.bam"), path("${meta.id}.dedup.bai"), emit: dedup_bam
@@ -78,7 +78,7 @@ process MARK_DUPLICATES_SAMBAMBA {
 process MARK_DUPLICATES_FASTDUP {
     tag "$meta.id"
     label 'mc_medium'
-    conda "bioconda::fastdup=1.0.0 bioconda::samtools=1.23.1"
+    conda "bioconda::fastdup=1.0.0 bioconda::samtools=1.24"
     container 'ghcr.io/idobar/fastdup:latest'
     input: tuple val(meta), path(bam)
     output:

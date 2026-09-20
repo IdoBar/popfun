@@ -199,8 +199,8 @@ process FREEBAYES_POPULATION {
 process GATK_HAPLOTYPECALLER {
     tag "$meta.id"
     label 'mc_medium'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+    conda "bioconda::gatk4=4.7.0.0"
+    container 'broadinstitute/gatk:4.7.0.0'
 
     input:
     tuple val(meta), path(bam), path(bai)
@@ -237,8 +237,8 @@ process GATK_HAPLOTYPECALLER {
 
 process GATK_COMBINEGVCFS {
     label 'sc_medium'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+    conda "bioconda::gatk4=4.7.0.0"
+    container 'broadinstitute/gatk:4.7.0.0'
 
     input:
     path gvcfs
@@ -264,8 +264,8 @@ process GATK_COMBINEGVCFS {
 
 process GATK_GENOTYPEGVCFS {
     label 'sc_medium'
-    conda "bioconda::gatk4=4.6.2.0"
-    container 'broadinstitute/gatk:4.6.2.0'
+    conda "bioconda::gatk4=4.7.0.0"
+    container 'broadinstitute/gatk:4.7.0.0'
 
     input:
     path gvcf
