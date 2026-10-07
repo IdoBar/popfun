@@ -1,0 +1,76 @@
+%%metro title: PopFun Workflow
+%%metro style: nfcore
+%%metro line: main | Main workflow | #2db572
+%%metro line: kmer | K-mer analysis (optional) | #9333ea | dashed
+%%metro line: error | Replicate error estimation (optional) | #e67e22 | dashed
+%%metro line: popgen | Population genetics (optional) | #64748b | dashed
+%%metro files: inputs_in | FASTQ, BAM, FASTA | Samples and reference inputs
+%%metro file: variants_out | VCF | Filtered cohort variants
+%%metro file: report_out | HTML | MultiQC report
+%%metro file: kmer_out | Reports | K-mer analysis outputs
+%%metro file: error_out | CSV | Replicate discordance report
+%%metro file: popgen_out | CSV, Newick | Population genetics outputs
+
+graph LR
+    subgraph input [Inputs]
+        inputs_in[ ]
+    end
+
+    subgraph read_qc [Read QC and trimming]
+        qc[Fastp, or FastQC plus Trimmomatic]
+    end
+
+    subgraph alignment [Reference preparation and alignment]
+        align[Prepare reference/index; align with BWA-MEM2, MiniBWA, or Bowtie2; or index input BAM]
+    end
+
+    subgraph bam_processing [BAM processing and QC]
+        bam[Merge libraries; mark duplicates; Qualimap QC]
+    end
+
+    subgraph variant_calling [Variant calling]
+        call[FreeBayes population/individual, GATK joint calling, or ensemble]
+    end
+
+    subgraph filtering [Filtering and statistics]
+        filter[BCFtools stats and filtering; split SNPs and indels]
+        variants_out[ ]
+    end
+
+    subgraph reporting [Final reporting]
+        multiqc[MultiQC: aggregate workflow reports]
+        report_out[ ]
+    end
+
+    subgraph kmer_analysis [Optional k-mer analysis]
+        kmer[Sourmash sketches/comparison; KAT hist and gcp]
+        kmer_out[ ]
+    end
+
+    subgraph error_estimation [Optional replicate error estimation]
+        error[Per-library duplicate marking and variant calls; compare before/after filtering]
+        error_out[ ]
+    end
+
+    subgraph population_genetics [Optional population genetics]
+        popgen[PCA and phylogenetic tree]
+        popgen_out[ ]
+    end
+
+    %% Main workflow trunk
+    inputs_in -->|main| qc
+    qc -->|main| align
+    align -->|main| bam
+    bam -->|main| call
+    call -->|main| filter
+    filter -->|main| variants_out
+    variants_out -->|main| multiqc
+    multiqc -->|main| report_out
+
+    %% Optional side branches terminate independently; they do not rejoin the trunk
+    qc -->|kmer| kmer
+    kmer -->|kmer| kmer_out
+    bam -->|error| error
+    error -->|error| error_out
+    variants_out -->|popgen| popgen
+    popgen -->|popgen| popgen_out

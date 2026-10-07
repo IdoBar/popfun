@@ -203,10 +203,21 @@ Minibwa indexes are different from BWA-mem2 indexes. A directory supplied with `
 
 Note: Genotype-based filtering relies on valid `GQ` fields. By default, PopFun enables Freebayes `--genotype-qualities` (via `--freebayes_args`) so genotype qualities are emitted and filtering behaves as expected.
 
-* `--filter_qual`: Minimum loci QUAL score (Default: `30`)
-* `--filter_min_dp`: Minimum loci Depth (Default: `10`)
-* `--filter_max_dp`: Maximum loci Depth (Default: `100000`)
-* `--filter_ind_dp`: Minimum individual genotype depth (Default: `7`)
+Loci filtering options:
+
+* `--filter_qual`: Minimum loci QUAL score (Default: `30`); set to `null` to disable.
+* `--filter_min_dp`: Minimum loci Depth (Default: `10`); set to `null` to disable.
+* `--filter_max_dp`: Maximum loci Depth (Default: `100000`); set to `null` to disable.
+* `--filter_min_maf`: Optional minimum minor allele frequency (MAF), from `0` to `0.5`; disabled by default (`null`).
+* `--filter_min_mac`: Optional minimum minor allele count (MAC); disabled by default (`null`).
+* `--filter_f_missing`: Optional maximum fraction of missing genotypes (`F_MISSING`), from `0` to `1`; disabled by default (`null`).
+* `--filter_monomorphic`: When `true` (default), require at least one reference and one alternate genotype at each retained site; set to `false` to allow monomorphic sites.
+
+Genotype masking options:
+These parameters mask individual genotype calls that fail the configured depth (`DP`) or quality (`GQ`) threshold by setting them to `.`. Set either threshold to `null` to disable that masking criterion. Another optional masking option is to mask heterozygote genotypes, which can help detect false variant loci in haploid genomes and requires diploid variant calling (`--ploidy 2`). Locus INFO tags (such as AN, AC, AF, F_MISSING, and DP) are recalculated after masking.
+
+* `--filter_ind_dp`: Mask individual genotypes with depth (`DP`) below this threshold (Default: `7`); set to `null` to disable.
+* `--filter_ind_gq`: Mask individual genotypes with genotype quality (`GQ`) below this threshold (Default: `30`); set to `null` to disable.
 * `--mask_hetero`: Mask heterozygous genotypes (`GT=='het'`) during filtering (Default: `true`). Requires diploid variant calling (`--ploidy 2`).
 
 #### PopGen Options

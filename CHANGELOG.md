@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.6 - 2026-10-07
+
+- Added independently optional site-level QUAL, minimum DP, and maximum DP thresholds; set a threshold to `null` to disable it.
+- Added optional minimum minor allele frequency (`--filter_min_maf`), minimum minor allele count (`--filter_min_mac`), and maximum missing-genotype fraction (`--filter_f_missing`) filters.
+- Added `--filter_monomorphic` to control whether retained sites must contain both reference and alternate genotypes.
+- Made individual genotype DP and GQ masking independently optional with `--filter_ind_dp` and `--filter_ind_gq`; either can be set to `null` to disable that criterion.
+- Recalculate INFO annotations after genotype masking before applying site-level filters.
+- Added nf-metro workflow diagram source files for the workflow overview and parallel implementation.
+
 ## v1.0.5 - 2026-09-20
 
 - Added minibwa 0.7 as an alternative aligner with native indexing and mapping support via `--aligner minibwa`.

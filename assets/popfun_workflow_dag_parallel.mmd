@@ -1,0 +1,164 @@
+%%metro title: PopFun Workflow — Parallel Options
+%%metro style: nfcore
+%%metro grid: inputs | 0,0
+%%metro grid: read_qc | 1,0
+%%metro grid: alignment | 2,0
+%%metro grid: bam_processing | 2,1
+%%metro grid: variant_calling | 1,1
+%%metro grid: filtering | 0,1
+%%metro grid: reporting | 0,2
+%%metro line: main | Main workflow | #2db572
+%%metro line: fastp | Fastp path | #0570b0
+%%metro line: trimmomatic | Trimmomatic path | #00a6a6
+%%metro line: bwa_mem2 | BWA-MEM2 | #d62728
+%%metro line: minibwa | MiniBWA | #ff7f0e
+%%metro line: bowtie2 | Bowtie2 | #9467bd
+%%metro line: bam_input | Pre-aligned BAM | #8c564b
+%%metro line: gatk_dup | GATK MarkDuplicates | #1f77b4
+%%metro line: bamsormadup | bamsormadup | #ff7f0e
+%%metro line: sambamba_dup | Sambamba markdup | #2ca02c
+%%metro line: fastdup | FastDup | #d62728
+%%metro line: freebayes_pop | FreeBayes population | #00a6a6
+%%metro line: freebayes_ind | FreeBayes individual | #17becf
+%%metro line: gatk | GATK calling | #d62728
+%%metro line: ensemble | Ensemble caller | #9467bd
+%%metro line: kmer | K-mer analysis | #e377c2 | dashed
+%%metro line: error | Replicate error estimation | #8c564b | dashed
+%%metro line: popgen | Population genetics | #7f7f7f | dashed
+%%metro files: samplesheet_in | CSV | Samplesheet
+%%metro files: reads_in | FASTQ | Paired reads
+%%metro file: reference_in | FASTA | Reference genome
+%%metro file: bam_in | BAM | Pre-aligned reads
+%%metro file: variants_out | VCF | Filtered cohort calls
+%%metro file: report_out | HTML | MultiQC report
+%%metro file: kmer_out | Reports | K-mer outputs
+%%metro file: error_out | CSV | Replicate discordance
+%%metro file: popgen_out | CSV, Newick | PCA and tree outputs
+
+graph LR
+    subgraph inputs [Inputs and reference]
+        samplesheet_in[ ]
+        reads_in[ ]
+        reference_in[ ]
+        bam_in[ ]
+        ref_prep[Decompress reference; create/reuse FASTA index and dictionary]
+        reference_in -->|main| ref_prep
+    end
+
+    subgraph read_qc [Read QC and k-mer analysis]
+        qc_inputs[Samplesheet and read files]
+        trimmer_choice[Trimmer choice]
+        fastp[Fastp: QC and trimming]
+        fastqc[FastQC]
+        trimmomatic[Trimmomatic: paired-end trimming]
+        qc_reads[QC-passed read pairs]
+        kmer[Sourmash sketch/compare; KAT hist and gcp]
+        kmer_out[ ]
+        qc_inputs -->|main| trimmer_choice
+        trimmer_choice -->|fastp| fastp
+        trimmer_choice -->|trimmomatic| fastqc
+        fastqc -->|trimmomatic| trimmomatic
+        fastp -->|fastp| qc_reads
+        trimmomatic -->|trimmomatic| qc_reads
+        kmer -->|kmer| kmer_out
+    end
+
+    subgraph alignment [Alignment alternatives]
+        align_inputs[QC reads and reference]
+        aligner_choice[Aligner choice]
+        bwa[BWA-MEM2 mapping]
+        minibwa[MiniBWA mapping]
+        bowtie2[Bowtie2 mapping]
+        aligned_reads[Alignment complete]
+        sort_index[Samtools: sort and index]
+        bam_index[Samtools: index input BAM if needed]
+        library_bams[Per-library BAMs]
+        align_inputs -->|main| aligner_choice
+        aligner_choice -->|bwa_mem2| bwa
+        aligner_choice -->|minibwa| minibwa
+        aligner_choice -->|bowtie2| bowtie2
+        bwa -->|bwa_mem2| aligned_reads
+        minibwa -->|minibwa| aligned_reads
+        bowtie2 -->|bowtie2| aligned_reads
+        aligned_reads -->|main| sort_index
+        sort_index -->|main| library_bams
+        bam_index -->|bam_input| library_bams
+    end
+
+    subgraph bam_processing [BAM processing and QC]
+        %%metro direction: RL
+        merge_bam[Samtools: merge libraries by sample]
+        dup_choice[Duplicate marker choice]
+        markdup_gatk[GATK MarkDuplicates]
+        markdup_bamsormadup[biobambam2 bamsormadup]
+        markdup_sambamba[Sambamba markdup]
+        markdup_fastdup[FastDup]
+        dedup_bam[Deduplicated sample BAMs]
+        qualimap[Qualimap BAM QC]
+        error_analysis[Optional per-library calls and raw/filtered genotype comparison]
+        error_out[ ]
+        merge_bam -->|main| dup_choice
+        dup_choice -->|gatk_dup| markdup_gatk
+        dup_choice -->|bamsormadup| markdup_bamsormadup
+        dup_choice -->|sambamba_dup| markdup_sambamba
+        dup_choice -->|fastdup| markdup_fastdup
+        markdup_gatk -->|gatk_dup| dedup_bam
+        markdup_bamsormadup -->|bamsormadup| dedup_bam
+        markdup_sambamba -->|sambamba_dup| dedup_bam
+        markdup_fastdup -->|fastdup| dedup_bam
+        dedup_bam -->|main| qualimap
+        error_analysis -->|error| error_out
+    end
+
+    subgraph variant_calling [Variant caller alternatives]
+        %%metro direction: RL
+        call_inputs[Deduplicated BAMs and reference]
+        caller_choice[Caller and mode]
+        freebayes_population[FreeBayes population mode with region fan-out]
+        freebayes_individual[FreeBayes individual mode]
+        gatk_call[GATK HaplotypeCaller and joint genotyping]
+        ensemble_call[Ensemble: normalized, filtered caller intersection]
+        raw_vcf[Raw cohort VCF]
+        call_inputs -->|main| caller_choice
+        caller_choice -->|freebayes_pop| freebayes_population
+        caller_choice -->|freebayes_ind| freebayes_individual
+        caller_choice -->|gatk| gatk_call
+        caller_choice -->|ensemble| ensemble_call
+        freebayes_population -->|freebayes_pop| raw_vcf
+        freebayes_individual -->|freebayes_ind| raw_vcf
+        gatk_call -->|gatk| raw_vcf
+        ensemble_call -->|ensemble| raw_vcf
+    end
+
+    subgraph filtering [Variant filtering and statistics]
+        %%metro direction: RL
+        stats[BCFtools stats]
+        filter[BCFtools depth, quality, and polymorphism filters; split SNPs/indels]
+        variants_out[ ]
+        popgen[PCA and phylogenetic tree]
+        popgen_out[ ]
+        filter -->|main| variants_out
+        filter -->|popgen| popgen
+        popgen -->|popgen| popgen_out
+    end
+
+    subgraph reporting [Population genetics and reporting]
+        multiqc[MultiQC report]
+        report_out[ ]
+        multiqc -->|main| report_out
+    end
+
+    %% Module-to-module connections. Grid positions form the three-row serpentine layout.
+    samplesheet_in -->|main| qc_inputs
+    reads_in -->|main| qc_inputs
+    qc_reads -->|kmer| kmer
+    qc_reads -->|main| align_inputs
+    ref_prep -->|main| align_inputs
+    bam_in -->|bam_input| bam_index
+    library_bams -->|main| merge_bam
+    library_bams -->|error| error_analysis
+    dedup_bam -->|main| call_inputs
+    ref_prep -->|main| call_inputs
+    raw_vcf -->|main| stats
+    raw_vcf -->|main| filter
+    variants_out -->|main| multiqc

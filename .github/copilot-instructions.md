@@ -57,6 +57,7 @@ For any pipeline logic change, validate at least:
 
 ## Practical Lessons from Prior Fixes
 
+- **Run all Git commands in a real Git Bash terminal** opened for the repository. Do not run Git commands in WSL, and do not invoke `bash.exe` from WSL as a substitute; the two environments can report different working-tree status and configuration.
 - **Always use a scratch folder** for Nextflow runs (not the project root). The `work/` directory alone can grow to hundreds of GB. See [../INSTRUCTIONS.md](../INSTRUCTIONS.md) for setup steps.
 - Many failures surfaced as secondary Nextflow exceptions after a process failed; always identify the first process error and exit code.
 - Many failures resulted from improper escaping of variables and string literals in Nextflow `script` blocks processed by Groovy. When writing `awk` inside triple-quoted Groovy strings, treat backslash escapes as Groovy-sensitive: use `\\n` for newlines, `\\t` for tabs, and `\\\"` for embedded double quotes that must survive into the runtime `awk` program. Do not assume `\n`, `\t`, or `\"` will reach `awk` unchanged.

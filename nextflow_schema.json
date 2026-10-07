@@ -116,11 +116,62 @@
       "title": "VCF Filtering Options",
       "type": "object",
       "properties": {
-        "filter_qual": { "type": "integer", "default": 30 },
+        "filter_qual": {
+          "type": ["integer", "null"],
+          "default": 30,
+          "minimum": 0,
+          "description": "Minimum site QUAL threshold; set to null to disable."
+        },
         "ploidy": { "type": "integer", "default": 2 },
-        "filter_min_dp": { "type": "integer", "default": 10 },
-        "filter_max_dp": { "type": "integer", "default": 100000 },
-        "filter_ind_dp": { "type": "integer", "default": 7 },
+        "filter_min_dp": {
+          "type": ["integer", "null"],
+          "default": 10,
+          "minimum": 0,
+          "description": "Minimum site INFO/DP threshold; set to null to disable."
+        },
+        "filter_max_dp": {
+          "type": ["integer", "null"],
+          "default": 100000,
+          "minimum": 0,
+          "description": "Maximum site INFO/DP threshold; set to null to disable."
+        },
+        "filter_ind_dp": {
+          "type": ["integer", "null"],
+          "default": 7,
+          "minimum": 0,
+          "description": "Mask individual genotypes with DP below this threshold; set to null to disable."
+        },
+        "filter_ind_gq": {
+          "type": ["integer", "null"],
+          "default": 30,
+          "minimum": 0,
+          "description": "Mask individual genotypes with genotype quality (GQ) below this threshold; set to null to disable."
+        },
+        "filter_min_maf": {
+          "type": ["number", "null"],
+          "default": null,
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Optional minimum minor allele frequency (MAF) for retaining a variant site. Disabled when null."
+        },
+        "filter_min_mac": {
+          "type": ["integer", "null"],
+          "default": null,
+          "minimum": 0,
+          "description": "Optional minimum minor allele count (MAC) for retaining a variant site. Disabled when null."
+        },
+        "filter_f_missing": {
+          "type": ["number", "null"],
+          "default": null,
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Optional maximum fraction of missing genotypes (F_MISSING) for retaining a variant site. Disabled when null."
+        },
+        "filter_monomorphic": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, retain only sites with at least one reference and one alternate genotype."
+        },
         "mask_hetero": {
           "type": "boolean",
           "default": true,
