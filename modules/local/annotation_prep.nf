@@ -14,9 +14,13 @@ process GFF_TO_BED {
 
     script:
     // Safely strip the extension and replace with .bed
-    def bed_name = gff.name.replaceAll(/\.gff(3)?$/, ".bed")
+    def bed_name = gff.name.replaceAll(/\.gff(3)?(\.gz)?$/, ".bed")
     """
-    tr -d '\r' < "$gff" \
+    if [[ "$gff" == *.gz ]]; then
+        gzip -cd -- "$gff"
+    else
+        cat "$gff"
+    fi | tr -d '\r' \
         | gff2bed \
         | awk 'BEGIN { OFS = "\t" } NF >= 3 && \$1 !~ /^#/ && \$1 != "track" && \$1 != "browser" { print }' \
         > "$bed_name"

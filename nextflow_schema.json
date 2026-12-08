@@ -174,8 +174,8 @@
         },
         "mask_hetero": {
           "type": "boolean",
-          "default": true,
-          "description": "Mask heterozygous genotypes during filtering. Requires diploid variant calling (--ploidy 2)."
+          "default": false,
+          "description": "When true, mask heterozygous genotypes during filtering. Requires diploid variant calling (--ploidy 2)."
         }
       }
     },

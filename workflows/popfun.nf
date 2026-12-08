@@ -322,12 +322,12 @@ workflow POPFUN {
         def annotationPath = resolveSamplesheetPath(params.annotation)
         ch_annotation_path = Channel.value(annotationPath)
         def annotationName = stripQueryAndFragment(params.annotation).toLowerCase()
-        if (annotationName.endsWith('.gff') || annotationName.endsWith('.gff3')) {
+        if (annotationName.endsWith('.gff') || annotationName.endsWith('.gff3') || annotationName.endsWith('.gff.gz') || annotationName.endsWith('.gff3.gz')) {
             GFF_TO_BED(ch_annotation_path)
             ch_annot_bed = GFF_TO_BED.out.bed
         } else if (annotationName.endsWith('.bed')) {
             ch_annot_bed = ch_annotation_path
-        } else { error "Annotation file must be .gff, .gff3, or .bed format" }
+        } else { error "Annotation file must be .gff, .gff3, .gff.gz, .gff3.gz, or .bed format" }
     } else { ch_annot_bed = Channel.value(file("$projectDir/assets/NO_FILE")) }
 
     // --- STEP 2: ALIGNMENT ---
