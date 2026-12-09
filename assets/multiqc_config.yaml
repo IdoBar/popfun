@@ -18,6 +18,7 @@ module_order:
   - sambamba
   - qualimap
   - bcftools
+  - snpeff
 
 # Clean up tool extensions so the report labels are easy to read
 extra_fn_clean_exts:

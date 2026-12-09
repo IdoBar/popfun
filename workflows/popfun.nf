@@ -9,6 +9,7 @@ include { BCFTOOLS_MERGE; BCFTOOLS_CONCAT; VCF_ENSEMBLE_COMBINE; VCF_ENSEMBLE_NO
 include { GENERATE_SOFTWARE_VERSIONS_MQC; MULTIQC } from '../modules/local/multiqc'
 include { POPGEN_ANALYSES } from '../modules/local/popgen'
 include { SOURMASH_SKETCH; SOURMASH_COMPARE; KAT_HIST; KAT_GCP } from '../modules/local/kmer'
+include { SNPEFF_BUILD; SNPEFF_ANNOTATE; SNPEFF_COMPRESS } from '../modules/local/snpeff'
 include { MARK_DUPLICATES_LIB; MARK_DUPLICATES_LIB_BAMSORMADUP; MARK_DUPLICATES_LIB_SAMBAMBA; MARK_DUPLICATES_LIB_FASTDUP; GATK_CALL_LIB; FREEBAYES_CALL_LIB; VCF_MULTI_COMPARE as VCF_MULTI_COMPARE_RAW; VCF_MULTI_COMPARE as VCF_MULTI_COMPARE_FILTERED; VCF_DISCORDANCE_MQC } from '../modules/local/error_tools'
 include { VCF_FILTER as VCF_FILTER_LIB; VCF_FILTER as VCF_FILTER_FINAL; VCF_FILTER as VCF_FILTER_ENS_GATK; VCF_FILTER as VCF_FILTER_ENS_FB } from '../modules/local/vcf_filter'
 include { BCFTOOLS_STATS as BCFTOOLS_STATS_RAW; BCFTOOLS_STATS as BCFTOOLS_STATS_FILTERED } from '../modules/local/vcf_tools'
@@ -160,6 +161,28 @@ workflow POPFUN {
         return samplesheetRelativePath ?: projectRelativePath ?: directPath
     }
 
+    def annotationName = stripQueryAndFragment(params.annotation).toLowerCase()
+    def annotationIsGff = annotationName.endsWith('.gff') || annotationName.endsWith('.gff3') ||
+        annotationName.endsWith('.gff.gz') || annotationName.endsWith('.gff3.gz')
+    def snpeffSetting = params.snpeff == null ? null : params.snpeff.toString().toLowerCase()
+    if (snpeffSetting != null && !(snpeffSetting in ['true', 'false'])) {
+        error "Invalid --snpeff '${params.snpeff}'. Supported values: true, false"
+    }
+    def runSnpeff = snpeffSetting == null ? annotationIsGff : snpeffSetting == 'true'
+    def annotationPath = params.annotation ? resolveSamplesheetPath(params.annotation) : null
+    if (runSnpeff) {
+        if (!annotationPath || !annotationIsGff) {
+            error "--snpeff requires a GFF3 annotation supplied via --annotation"
+        }
+        if (!isRemotePath(params.annotation) && !safeExists(annotationPath)) {
+            error "Annotation file for --snpeff does not exist: ${params.annotation}"
+        }
+        annotationPath = file(annotationPath, checkIfExists: true)
+        if (step_order[params.stop_at] < step_order.filter) {
+            log.info "SnpEff enabled but skipped because --stop_at '${params.stop_at}' is before filtering"
+        }
+    }
+
     ch_samples = Channel.fromPath(samplesheetFile).splitCsv(header:true).map { row ->
         def norm = row.collectEntries { key, value ->
             def normKey = key == null ? null : key.toString().trim().toLowerCase()
@@ -232,6 +255,7 @@ workflow POPFUN {
     ch_multiqc_logo   = file("$projectDir/assets/popfun.png")
     ch_vcf_compare_script = Channel.value(file("$projectDir/bin/vcf_multi_compare.py"))
     ch_popgen_script = Channel.value(file("$projectDir/bin/popgen_analyses.py"))
+    ch_snpeff_script = Channel.value(file("$projectDir/bin/snpeff_support.py"))
     ch_freebayes_coverage_split_script = Channel.value(file("$projectDir/bin/coverage_to_regions.py"))
     ch_freebayes_mosdepth_coverage_script = Channel.value(file("$projectDir/bin/mosdepth_intervals_to_coverage.py"))
     def finalizeWithMultiqc = { reportsChannel ->
@@ -319,15 +343,13 @@ workflow POPFUN {
 
     // 3. PREPARE ANNOTATION (For Qualimap)
     if (params.annotation) {
-        def annotationPath = resolveSamplesheetPath(params.annotation)
         ch_annotation_path = Channel.value(annotationPath)
-        def annotationName = stripQueryAndFragment(params.annotation).toLowerCase()
-        if (annotationName.endsWith('.gff') || annotationName.endsWith('.gff3')) {
+        if (annotationIsGff) {
             GFF_TO_BED(ch_annotation_path)
             ch_annot_bed = GFF_TO_BED.out.bed
         } else if (annotationName.endsWith('.bed')) {
             ch_annot_bed = ch_annotation_path
-        } else { error "Annotation file must be .gff, .gff3, or .bed format" }
+        } else { error "Annotation file must be .gff, .gff3, .gff.gz, .gff3.gz, or .bed format" }
     } else { ch_annot_bed = Channel.value(file("$projectDir/assets/NO_FILE")) }
 
     // --- STEP 2: ALIGNMENT ---
@@ -781,6 +803,13 @@ workflow POPFUN {
 
     BCFTOOLS_STATS_FILTERED(ch_filtered_vcf)
     ch_multiqc_reports = ch_multiqc_reports.mix(BCFTOOLS_STATS_FILTERED.out.stats)
+
+    if (runSnpeff) {
+        SNPEFF_BUILD(ch_ref, ch_annotation_path, ch_snpeff_script)
+        SNPEFF_ANNOTATE(ch_filter_out, SNPEFF_BUILD.out.data, SNPEFF_BUILD.out.config, ch_snpeff_script)
+        SNPEFF_COMPRESS(SNPEFF_ANNOTATE.out.vcf)
+        ch_multiqc_reports = ch_multiqc_reports.mix(SNPEFF_ANNOTATE.out.stats, SNPEFF_ANNOTATE.out.gene_mqc)
+    }
 
     if (params.stop_at == 'filter') {
         finalizeWithMultiqc(ch_multiqc_reports)

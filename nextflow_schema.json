@@ -11,7 +11,12 @@
       "properties": {
         "input": { "type": "string", "default": "" },
         "outdir": { "type": "string", "default": "results" },
-        "ref": { "type": "string", "default": "" }
+        "ref": { "type": "string", "default": "" },
+        "annotation": {
+          "type": "string",
+          "default": "",
+          "description": "Optional GFF/GFF3 or BED annotation for Qualimap. GFF3 also enables SnpEff by default."
+        }
       },
       "required": ["input", "ref"]
     },
@@ -194,6 +199,11 @@
           "default": "filter"
         },
         "error_estimate": { "type": "boolean", "default": false },
+        "snpeff": {
+          "type": ["boolean", "null"],
+          "default": null,
+          "description": "Annotate the filtered cohort VCF and report gene summaries. Automatically enabled for GFF/GFF3 annotations."
+        },
         "popgen": {
           "type": "boolean",
           "default": true,

@@ -70,8 +70,9 @@ process TRIMMOMATIC {
     script:
     def args = task.ext.args ?: ''
     def unitId = canonicalSampleLibraryId(meta)
+    def jvmHeap = task.memory ? (task.memory.toGiga() * 0.8).toInteger() : 4
     """
-    trimmomatic PE -threads ${task.cpus} \\
+    trimmomatic PE -Xmx${jvmHeap}g -threads ${task.cpus} \\
     "$read1" "$read2" \
     "${unitId}_1.paired.fq.gz" "${unitId}_1.unpaired.fq.gz" \
     "${unitId}_2.paired.fq.gz" "${unitId}_2.unpaired.fq.gz" \

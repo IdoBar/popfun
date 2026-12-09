@@ -44,7 +44,7 @@ By default, **PopFun** performs the following steps:
 5. **BAM Processing**:
     * Merges multiple libraries belonging to the same sample (`samtools`).
     * Marks optical/PCR duplicates (`bamsormadup` by default, with optional `GATK MarkDuplicates`, `sambamba`, or `FastDup`).
-6. **Alignment QC**: `Qualimap` (Supports optional `.gff`/`.bed` annotations for targeted region metrics).
+6. **Alignment QC**: `Qualimap` (Supports optional `.gff`, `.gff3`, compressed GFF, or `.bed` annotations for targeted region metrics).
 7. **Variant Calling**: `Freebayes` (Population mode default), `GATK HaplotypeCaller`, or an `ensemble` intersection of both callers.
     * Supports Freebayes population-level calling, or individual sample calling + merging.
     * Population mode can split chromosomes into multiple sub-regions for finer internal Freebayes region fan-out using either fixed-size FASTA chunks or BAI data-aware regioning.
@@ -53,9 +53,18 @@ By default, **PopFun** performs the following steps:
 8. **Error Estimation (Optional)**: If `--error_estimate true` is flagged, the pipeline automatically separates replicate libraries, calls variants on them independently, and calculates genotype discordance rates using a custom Python module. The raw per-library VCFs used in this comparison are also retained in `results/variants/error_estimate_libraries/`.
 9. **Population Genetics (Optional)**: If `--popgen true`, PopFun performs PCA (PC1-PC3) and constructs a phylogenetic tree from the final cohort VCF (regardless of variant caller and calling mode), then adds both panels to MultiQC. If a `pop` column is present in the samplesheet, it is used to color PCA markers and tree nodes.
 10. **Variant Filtering**: Strictly filters VCFs based on Depth (DP), Quality (QUAL), and polymorphism, while recalculating INFO tags (`bcftools +fill-tags`). Outputs distinct `.snps.vcf` and `.indels.vcf` files.
+    * When a GFF3 annotation is provided, SnpEff annotates the final filtered cohort VCF and reports variant effects and gene-level counts in MultiQC.
 11. **Final Reporting**: Aggregates QC metrics and software versions across all steps into a single HTML report (`MultiQC`).
 
 ## Quick Start
+
+Install PopFun by cloning the pipeline repository:
+
+```bash
+git clone https://github.com/IdoBar/popfun.git
+```
+
+The commands below assume the run directory is a sibling of the cloned `popfun` directory, keeping Nextflow work files out of the repository.
 
 1. Install [Nextflow](https://www.nextflow.io/docs/latest/getstarted.html#installation) (>=22.10.1).
 2. Install [Conda](https://docs.conda.io/en/latest/), [Docker](https://docs.docker.com/engine/installation/), or [Singularity/Apptainer](https://sylabs.io/guides/3.0/user-guide/).
@@ -134,68 +143,72 @@ Minibwa indexes are different from BWA-mem2 indexes. A directory supplied with `
 
 #### Inputs & References
 
-* `--input`: Path to `samplesheet.csv`, see example in [Quick Start](#quick-start).
+* `--input`: `<samplesheet.csv path>` (required): Input samplesheet; see example in [Quick Start](#quick-start).
      - Note: Rows with the exact same `sample` ID but different `library` IDs will be automatically merged post-alignment.
      - Optional: Populate the `pop` column with population/group labels. This is used by the population genetics module to color PCA markers and phylogenetic tree nodes.
      - Optional: Populate the `bam` column when running with `--start_at call`. Each row must provide a BAM path in that mode. Rows sharing the same `sample` ID will still be merged before duplicate marking, so both per-library and per-sample BAM inputs are accepted. If a sidecar index (`.bam.bai` or `.bai`) is missing next to an input BAM, PopFun will generate one automatically before merging.
-* `--ref`: Path to reference FASTA.
-* `--outdir`: Output directory for pipeline results (Default: `results`).
-* `--annotation`: (Optional) Path to `.gff`, `.gff3`, or `.bed` for targeted Qualimap QC.
-* `--bwa_index`: (Optional) Path to pre-built BWA-mem2 index directory.
-* `--minibwa_index`: (Optional) Path to a pre-built minibwa index directory containing the reference prefix and `.l2b`/`.mbw` files. Minibwa indexes are not compatible with BWA-mem2 indexes.
-* `--bowtie2_index`: (Optional) Path to pre-built Bowtie2 index directory.
+* `--ref`: `<FASTA path>` (required): Reference sequence.
+* `--outdir`: `<path>` (default: `results`): Output directory for pipeline results.
+* `--annotation`: `.gff` | `.gff3` | `.gff.gz` | `.gff3.gz` | `.bed` (optional): Annotation for targeted Qualimap QC. GFF input also enables SnpEff by default and must contain GFF3 gene models when SnpEff is enabled. Compressed GFF files are decompressed automatically.
+* `--bwa_index`: `<directory path>` (optional): Pre-built BWA-mem2 index directory.
+* `--minibwa_index`: `<directory path>` (optional): Pre-built minibwa index directory containing the reference prefix and `.l2b`/`.mbw` files; it is not compatible with BWA-mem2 indexes.
+* `--bowtie2_index`: `<directory path>` (optional): Pre-built Bowtie2 index directory.
 
 #### Tool Selection & Workflow Logic
 
-* `--start_at`: `qc` (default), `alignment`, or `call`. With `--start_at call`, the samplesheet must include a `bam` column and duplicate marking still runs before variant calling. Input BAMs are auto-indexed when a matching sidecar index is not present.
-* `--stop_at`: Final analysis stage to execute before the always-on final MultiQC aggregation: `qc`, `alignment`, `call`, `filter` (default), or `popgen`. For example, `--stop_at qc` runs QC plus MultiQC, while `--stop_at filter` runs through filtering plus MultiQC.
-* `--trimmer`: `fastp` (default) or `trimmomatic` (which will then use FastQC for QC).
-* `--aligner`: `bwa-mem2` (default), `minibwa`, or `bowtie2`. Minibwa uses its native `map` command and a separate index format.
-* `--markdup_tool`: `bamsormadup` (default), `gatk`, `sambamba`, or `fastdup`.
-* `--kmer_analysis`: Enable the experimental k-mer QC branch using `sourmash` and `kat` (`false` by default). This branch requires read inputs, so it is not supported with `--start_at call`.
-* `--save_bams` controls which BAM files are published to `results/aligned`: `none` (default) publishes no BAMs, `merged` publishes only merged BAMs under `results/aligned/merged`, and `all` publishes both individual aligned BAM/BAI pairs under `results/aligned/ind` and merged BAMs under `results/aligned/merged`.
-* `--caller`: `freebayes` (default), `gatk`, or `ensemble`.
-* `--error_estimate`: `false` (default) or `true`.
-* `--error_estimate_caller`: Caller used for the optional per-library error-estimation branch: `freebayes` or `gatk`. By default this follows `--caller`, except `--caller ensemble` defaults to `freebayes` for error estimation.
-* `--popgen`: Run population genetics module (PCA + phylogenetic tree) from final cohort VCF and add to MultiQC (Default: `false`).
-* `--publish_dir_mode`: Nextflow publish mode used for result files (Default: `copy`). See the [Nextflow documentation](https://docs.seqera.io/nextflow/reference/process#mode) for other options.
+* `--start_at`: `qc` | `alignment` | `call` (default: `qc`): Starting stage. With `call`, the samplesheet must include a `bam` column and duplicate marking still runs before variant calling; input BAMs are auto-indexed if needed.
+* `--stop_at`: `qc` | `alignment` | `call` | `filter` | `popgen` (default: `filter`): Final analysis stage before the always-on MultiQC aggregation. For example, `qc` runs QC plus MultiQC.
+* `--trimmer`: `fastp` | `trimmomatic` (default: `fastp`): `trimmomatic` also runs FastQC.
+* `--aligner`: `bwa-mem2` | `minibwa` | `bowtie2` (default: `bwa-mem2`): Minibwa uses its native `map` command and a separate index format.
+* `--markdup_tool`: `bamsormadup` | `gatk` | `sambamba` | `fastdup` (default: `bamsormadup`).
+* `--kmer_analysis`: `true` | `false` (default: `false`): Enable the experimental k-mer QC branch using `sourmash` and `kat`. This requires read inputs and is not supported with `--start_at call`.
+* `--save_bams`: `none` | `merged` | `all` (default: `none`): Choose which BAMs to publish under `results/aligned`; `merged` publishes merged BAMs only, while `all` publishes individual and merged BAMs.
+* `--caller`: `freebayes` | `gatk` | `ensemble` (default: `freebayes`).
+* `--error_estimate`: `true` | `false` (default: `false`).
+* `--error_estimate_caller`: `freebayes` | `gatk` | `null` (default: follows `--caller`, except `--caller ensemble` defaults to `freebayes`): Caller for the optional per-library error-estimation branch.
+* `--popgen`: `true` | `false` (default: `false`): Run PCA and phylogenetic tree analysis from the final cohort VCF and add results to MultiQC.
+* `--snpeff`: `true` | `false` (default: automatic): Annotate the final filtered cohort VCF and include variant-effect and gene summaries in MultiQC. Automatically enabled for a GFF/GFF3 `--annotation` and disabled otherwise; use `--snpeff false` to opt out. When enabled, an existing GFF3 annotation is required even if `--stop_at` is before filtering; annotation is skipped for those shorter runs.
+* `--publish_dir_mode`: `copy` | `copyNoFollow` | `link` | `move` | `rellink` | `symlink` (default: `copy`): Controls how result files are published. See the [Nextflow documentation](https://docs.seqera.io/nextflow/reference/process#mode) for details.
 
 #### Tool-Specific Arguments
 
-* `--fastp_args`: Additional arguments passed to Fastp (Default: empty).
-* `--trimmomatic_args`: Additional arguments passed to Trimmomatic (Default: `ILLUMINACLIP:TruSeq3-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36`).
-* `--kmer_sourmash_args`: Additional arguments passed to the sourmash sketch step (Default: empty).
-* `--kmer_sourmash_compare_args`: Additional arguments passed to the sourmash compare step (Default: empty).
-* `--kmer_kat_args`: Additional arguments passed to KAT hist/gcp (Default: empty).
-* `--kmer`: k-mer size used for both sourmash and KAT in the experimental k-mer branch (Default: `31`).
-* `--kmer_sourmash_k`: Legacy sourmash-only k-mer size override (Default: `31`). `--kmer` takes precedence when set.
-* `--kmer_sourmash_scaled`: Scaled downsampling factor used for sourmash sketching (Default: `1000`).
-* `--bwa_args`: Additional arguments passed to BWA-mem2 (Default: empty).
-* `--minibwa_args`: Additional arguments passed to minibwa `map` (Default: empty). These options are not interchangeable with `--bwa_args`.
-* `--bowtie2_args`: Additional arguments passed to Bowtie2 (Default: empty).
-* `--gatk_args`: Additional arguments passed to GATK HaplotypeCaller (Default: empty).
-* `--freebayes_args`: Additional arguments passed to Freebayes (Default: `--genotype-qualities --use-best-n-alleles 4`). Keep `--genotype-qualities` enabled so `GQ` fields are emitted for downstream genotype-based filtering. The default `--use-best-n-alleles 4` acts as a conservative runtime guard in low-complexity or ultra-high-coverage regions. In population mode, these arguments are forwarded to each chromosome-level Freebayes region fan-out task. Additional upstream tuning options are documented in the [Freebayes performance tuning guide](https://github.com/freebayes/freebayes?tab=readme-ov-file#performance-tuning). See more Freebayes options in the [Freebayes Parameters](#freebayes-parameters) section below.
+* `--fastp_args`: `<argument string>` (default: empty): Additional arguments passed to Fastp.
+* `--trimmomatic_args`: `<argument string>` (default: `ILLUMINACLIP:TruSeq3-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36`): Additional arguments passed to Trimmomatic. The default uses Illumina TruSeq3 adapters. For other sequencing platforms, substitute the adapter file:
+  - **Illumina TruSeq (standard)**: `TruSeq3-PE.fa` (default)
+  - **MGI DNBSEQ / Nextera**: `NexteraPE-PE.fa` → Use `--trimmomatic_args "ILLUMINACLIP:NexteraPE-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36"`
+  - **Illumina TruSeq (older)**: `TruSeq2-PE.fa`
+  - Trimmomatic automatically allocates Java heap memory based on task resources to prevent out-of-memory errors during compression.
+* `--kmer_sourmash_args`: `<argument string>` (default: empty): Additional arguments passed to sourmash sketch.
+* `--kmer_sourmash_compare_args`: `<argument string>` (default: empty): Additional arguments passed to sourmash compare.
+* `--kmer_kat_args`: `<argument string>` (default: empty): Additional arguments passed to KAT hist/gcp.
+* `--kmer`: `<integer >= 1>` (default: `31`): k-mer size used for sourmash and KAT in the experimental k-mer branch.
+* `--kmer_sourmash_k`: `<integer>` (default: `31`): Legacy sourmash-only k-mer size override; `--kmer` takes precedence when set.
+* `--kmer_sourmash_scaled`: `<integer>` (default: `1000`): Scaled downsampling factor used for sourmash sketching.
+* `--bwa_args`: `<argument string>` (default: empty): Additional arguments passed to BWA-mem2.
+* `--minibwa_args`: `<argument string>` (default: empty): Additional arguments passed to minibwa `map`; these options are not interchangeable with `--bwa_args`.
+* `--bowtie2_args`: `<argument string>` (default: empty): Additional arguments passed to Bowtie2.
+* `--gatk_args`: `<argument string>` (default: empty): Additional arguments passed to GATK HaplotypeCaller.
+* `--freebayes_args`: `<argument string>` (default: `--genotype-qualities --use-best-n-alleles 4`): Keep `--genotype-qualities` enabled so `GQ` fields are emitted for downstream genotype-based filtering. The default `--use-best-n-alleles 4` acts as a conservative runtime guard in low-complexity or ultra-high-coverage regions. In population mode, these arguments are forwarded to each chromosome-level Freebayes region fan-out task. Additional upstream tuning options are documented in the [Freebayes performance tuning guide](https://github.com/freebayes/freebayes?tab=readme-ov-file#performance-tuning). See more Freebayes options in the [Freebayes Parameters](#freebayes-parameters) section below.
 
 #### Variant Calling
 
-* `--ploidy`: Expected sample ploidy used by variant callers (Default: `2`, required for masking heterozygote genotypes, see `--mask_hetero` flag in the [VCF filtering](#vcf-filtering) section below). Set to `1` for true haploid genomes, or higher values for polyploid organisms.
+* `--ploidy`: `<integer>` (default: `2`): Expected sample ploidy for variant callers. Set to `1` for haploid genomes or a higher value for polyploid organisms. Required for heterozygote masking; see `--mask_hetero` under [VCF Filtering](#vcf-filtering).
 
 ##### Freebayes Parameters
 
-* `--freebayes_mode`: `population` (default) or `individual`.
-* `--freebayes_region_splitter`: Region splitting strategy for Freebayes fan-out: `coverage` (default, coverage-balanced chunks derived from alignment depth) or `fai` (fixed-size chunks from the FASTA index).
-* `--freebayes_chunk_size`: Chunk size passed to `fasta_generate_regions.py` for splitting genomic regions in Freebayes population-mode. (Default: `100000`).
-* `--freebayes_coverage_tool`: Coverage tool used when `--freebayes_region_splitter coverage` is selected: `mosdepth` (default) or `sambamba`.
-* `--freebayes_coverage_regions`: Target number of coverage-balanced regions to generate when `--freebayes_region_splitter coverage` is used. (Default: `500`).
-* `--freebayes_max_chunks`: Maximum number of generated Freebayes target regions allowed in the largest per-chromosome region file before the workflow aborts and asks for coarser chunking. (Default: `2000`).
+* `--freebayes_mode`: `population` | `individual` (default: `population`).
+* `--freebayes_region_splitter`: `coverage` | `fai` (default: `coverage`): Choose coverage-balanced regions or fixed-size FASTA-index chunks.
+* `--freebayes_chunk_size`: `<integer >= 1>` (default: `100000`): Chunk size passed to `fasta_generate_regions.py` in population mode.
+* `--freebayes_coverage_tool`: `mosdepth` | `sambamba` (default: `mosdepth`): Coverage tool used when the coverage splitter is selected.
+* `--freebayes_coverage_regions`: `<integer >= 1>` (default: `500`): Target number of coverage-balanced regions when the coverage splitter is used.
+* `--freebayes_max_chunks`: `<integer >= 1>` (default: `2000`): Maximum generated regions allowed in the largest per-chromosome region file before the workflow aborts.
 * Chunk-size tuning depends on how regions are generated. With `--freebayes_region_splitter coverage`, lower `--freebayes_coverage_regions` values produce coarser fan-out and higher values produce finer fan-out. With `--freebayes_region_splitter fai`, appropriate `--freebayes_chunk_size` values depend more on genome size and continuity; highly fragmented assemblies with thousands of contigs often work better with `coverage` splitting than with `fai` splitting.
 * If Freebayes region generation exceeds `--freebayes_max_chunks` (default: 2000) in the largest per-chromosome region file, PopFun aborts before fan-out and asks you to lower `--freebayes_coverage_regions` or increase `--freebayes_chunk_size`, depending on the selected splitter.
-* `--freebayes_debug`: Save Freebayes per-region TSV timing diagnostics when `true` (Default: `false`). 
-* When `--freebayes_debug true` is enabled, each Freebayes task writes `.freebayes_diagnostics` debug files containing a `region_runtime.tsv` timing table and a `slowest_regions.tsv` summary of the longest-running regions. These tables include an absolute chunk `vcf_path` for each chunk. These files are skipped by default.
+* `--freebayes_debug`: `true` | `false` (default: `false`): Save Freebayes per-region TSV timing diagnostics when enabled. Each Freebayes task writes `.freebayes_diagnostics` files with `region_runtime.tsv` and `slowest_regions.tsv`; these are skipped by default.
 
 ##### Ensemble Caller
 
-* `--ensemble_matcher`: Matching engine used when `--caller ensemble`: `bcftools` (default) or `rtg`.
+* `--ensemble_matcher`: `bcftools` | `rtg` (default: `bcftools`): Matching engine used when `--caller ensemble`.
 * `--caller ensemble` currently uses strict intersection of filtered, reference-normalized (`bcftools norm -f`) GATK and Freebayes population calls, keeping the higher-QUAL record at each shared site. With `--ensemble_matcher rtg`, matching is derived from `rtg vcfeval` true-positive outputs before the same higher-QUAL selection step.
 * `--caller ensemble` currently requires `--freebayes_mode population`. When `--error_estimate true` is also enabled, the error-estimation branch defaults to `--error_estimate_caller freebayes`; override this with `--error_estimate_caller gatk` if you want GATK-based per-library error estimation instead.
 
@@ -205,27 +218,35 @@ Note: Genotype-based filtering relies on valid `GQ` fields. By default, PopFun e
 
 Loci filtering options:
 
-* `--filter_qual`: Minimum loci QUAL score (Default: `30`); set to `null` to disable.
-* `--filter_min_dp`: Minimum loci Depth (Default: `10`); set to `null` to disable.
-* `--filter_max_dp`: Maximum loci Depth (Default: `100000`); set to `null` to disable.
-* `--filter_min_maf`: Optional minimum minor allele frequency (MAF), from `0` to `0.5`; disabled by default (`null`).
-* `--filter_min_mac`: Optional minimum minor allele count (MAC); disabled by default (`null`).
-* `--filter_f_missing`: Optional maximum fraction of missing genotypes (`F_MISSING`), from `0` to `1`; disabled by default (`null`).
-* `--filter_monomorphic`: When `true` (default), require at least one reference and one alternate genotype at each retained site; set to `false` to allow monomorphic sites.
+* `--filter_qual`: `<integer >= 0>` | `null` (default: `30`): Minimum site QUAL; use `null` to disable.
+* `--filter_min_dp`: `<integer >= 0>` | `null` (default: `10`): Minimum site depth; use `null` to disable.
+* `--filter_max_dp`: `<integer >= 0>` | `null` (default: `100000`): Maximum site depth; use `null` to disable.
+* `--filter_min_maf`: `0` to `0.5` | `null` (default: `null`): Minimum minor allele frequency; `null` disables this filter.
+* `--filter_min_mac`: `<integer >= 0>` | `null` (default: `null`): Minimum minor allele count; `null` disables this filter.
+* `--filter_f_missing`: `0` to `1` | `null` (default: `null`): Maximum fraction of missing genotypes; `null` disables this filter.
+* `--filter_monomorphic`: `true` | `false` (default: `true`): When `true`, require at least one reference and one alternate genotype at each retained site.
 
 Genotype masking options:
 These parameters mask individual genotype calls that fail the configured depth (`DP`) or quality (`GQ`) threshold by setting them to `.`. Set either threshold to `null` to disable that masking criterion. Another optional masking option is to mask heterozygote genotypes, which can help detect false variant loci in haploid genomes and requires diploid variant calling (`--ploidy 2`). Locus INFO tags (such as AN, AC, AF, F_MISSING, and DP) are recalculated after masking.
 
-* `--filter_ind_dp`: Mask individual genotypes with depth (`DP`) below this threshold (Default: `7`); set to `null` to disable.
-* `--filter_ind_gq`: Mask individual genotypes with genotype quality (`GQ`) below this threshold (Default: `30`); set to `null` to disable.
-* `--mask_hetero`: Mask heterozygous genotypes (`GT=='het'`) during filtering (Default: `true`). Requires diploid variant calling (`--ploidy 2`).
+* `--filter_ind_dp`: `<integer >= 0>` | `null` (default: `7`): Mask individual genotypes with depth (`DP`) below this threshold; `null` disables masking.
+* `--filter_ind_gq`: `<integer >= 0>` | `null` (default: `30`): Mask individual genotypes with genotype quality (`GQ`) below this threshold; `null` disables masking.
+* `--mask_hetero`: `true` | `false` (default: `false`): Mask heterozygous genotypes (`GT=='het'`) when enabled; requires diploid variant calling (`--ploidy 2`).
 
 #### PopGen Options
 
-* `--popgen_tree_method`: Tree construction method for population genetics (`upgma`, `nj`, `ml`, or `bayesian`, Default: `upgma`).
-* `--popgen_legend_order`: Population legend order for PCA/tree (`samplesheet` or `alphabetical`, Default: `samplesheet`).
+* `--popgen_tree_method`: `upgma` | `nj` | `ml` | `bayesian` (default: `upgma`): Tree construction method for population genetics.
+* `--popgen_legend_order`: `samplesheet` | `alphabetical` (default: `samplesheet`): Population legend order for PCA/tree.
 
 Note: The pipeline performs very basic population genetics analysis (PCA and phylogeny). For a more comprehensive analysis, it is recommended to use the resulting VCF files in a dedicated workflow, such as [scalepopgen](https://github.com/Popgen48/scalepopgen), or the R packages [tidypopgen](https://evolecolgroup.github.io/tidypopgen) and [adegenet](https://github.com/thibautjombart/adegenet)/[poppr](https://grunwaldlab.github.io/poppr/) (which have fantastic documentation in the [Population genetics and genomics in R](https://grunwaldlab.github.io/Population_Genetics_in_R/) primer).
+
+### SnpEff annotation
+
+SnpEff builds a run-local database from `--ref` and the GFF3 file supplied with `--annotation`. Reference contig names must match the GFF3 exactly, feature coordinates must lie within the reference, and gene/transcript models must have GFF3 `ID` and `Parent` relationships. An embedded GFF3 FASTA section is ignored in favor of `--ref`. GFF2 and BED cannot be used for SnpEff. The default SnpEff genetic code is used; genomes or contigs needing a different codon table require separate analysis.
+
+The database is built without CDS or protein sequence comparison because those sequences are not supplied. Consequently, users should independently validate their annotation; predicted impacts are not clinical interpretations.
+
+`variants/annotation/` contains the annotated, indexed cohort VCF, SnpEff's CSV statistics, and a complete gene-summary TSV. The original filtered VCFs and population-genetics input are unchanged. The gene summary counts distinct chromosome/position/REF/annotated-ALT alleles per gene, deduplicating transcript annotations. Each impact and consequence count is deduplicated separately, so impact categories can overlap; intergenic annotations and annotations without a gene ID are excluded. MultiQC shows SnpEff's impact/effect statistics and the top 50 genes by allele count, with ties ordered by gene ID. Empty gene summaries are reported explicitly.
 
 ## Output Directory Structure
 
@@ -244,6 +265,7 @@ Upon completion, the `--outdir` will contain the following structured directorie
     │   └── sourmash/         # Sourmash signatures, comparison matrix, and plots
     ├── qc/                   # Individual QC reports (Fastp, FastQC, Qualimap, BCFtools)
     └── variants/
+        ├── annotation/       # SnpEff annotated cohort VCF/index, CSV statistics, and gene summary
         ├── error_estimate_libraries/ # Raw per-library VCFs used for error-rate estimation (`--error_estimate true`)
         │   └── filtered/      # Filtered per-library VCFs for error-estimation comparisons
         ├── fb_ind/           # Raw per-sample Freebayes VCFs (if using Freebayes individual mode)
@@ -271,7 +293,7 @@ Generated VCF filenames follow the same caller-prefix convention. Common example
 
 PopFun utilizes the following open-source tools via [Bioconda](https://bioconda.github.io/) and [Biocontainers](https://biocontainers.pro/):
 
-* [Fastp](https://github.com/OpenGene/fastp) [1.3.7] / [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) [0.12.1] / [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic) [0.41]
+* [Fastp](https://github.com/OpenGene/fastp) [1.3.7] / [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) [0.12.1] / [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic) [0.42]
 * [BWA-mem2](https://github.com/bwa-mem2/bwa-mem2) [2.3] / [minibwa](https://github.com/lh3/minibwa) [0.7] / [Bowtie2](https://bowtie-mac.sourceforge.net/bowtie2/index.shtml) [2.5.5]
 * [Samtools](http://www.htslib.org/) [1.24] / [BCFtools](http://samtools.github.io/bcftools/) [1.24]
 * [GATK4](https://gatk.broadinstitute.org/hc/en-us) [4.7.0.0]
@@ -282,6 +304,7 @@ PopFun utilizes the following open-source tools via [Bioconda](https://bioconda.
 * [Freebayes](https://github.com/freebayes/freebayes) [1.3.10]
 * [RTG Tools](https://github.com/RealTimeGenomics/rtg-tools) [3.13] (`vcfeval` for optional ensemble matching)
 * [BEDOPS](https://bedops.readthedocs.io/en/latest/) [2.4.42] (gff2bed)
+* [SnpEff](https://pcingola.github.io/SnpEff/) [5.4c]
 * [Qualimap](http://qualimap.conesalab.org/) [2.3]
 * [MultiQC](https://multiqc.info/) [1.35]
 * [IQ-TREE](http://www.iqtree.org/) [3.1.3] / [MrBayes](http://nbisweden.github.io/MrBayes/) [3.2.7]
