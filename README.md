@@ -53,6 +53,7 @@ By default, **PopFun** performs the following steps:
 8. **Error Estimation (Optional)**: If `--error_estimate true` is flagged, the pipeline automatically separates replicate libraries, calls variants on them independently, and calculates genotype discordance rates using a custom Python module. The raw per-library VCFs used in this comparison are also retained in `results/variants/error_estimate_libraries/`.
 9. **Population Genetics (Optional)**: If `--popgen true`, PopFun performs PCA (PC1-PC3) and constructs a phylogenetic tree from the final cohort VCF (regardless of variant caller and calling mode), then adds both panels to MultiQC. If a `pop` column is present in the samplesheet, it is used to color PCA markers and tree nodes.
 10. **Variant Filtering**: Strictly filters VCFs based on Depth (DP), Quality (QUAL), and polymorphism, while recalculating INFO tags (`bcftools +fill-tags`). Outputs distinct `.snps.vcf` and `.indels.vcf` files.
+    * When a GFF3 annotation is provided, SnpEff annotates the final filtered cohort VCF and reports variant effects and gene-level counts in MultiQC.
 11. **Final Reporting**: Aggregates QC metrics and software versions across all steps into a single HTML report (`MultiQC`).
 
 ## Quick Start
@@ -148,7 +149,7 @@ Minibwa indexes are different from BWA-mem2 indexes. A directory supplied with `
      - Optional: Populate the `bam` column when running with `--start_at call`. Each row must provide a BAM path in that mode. Rows sharing the same `sample` ID will still be merged before duplicate marking, so both per-library and per-sample BAM inputs are accepted. If a sidecar index (`.bam.bai` or `.bai`) is missing next to an input BAM, PopFun will generate one automatically before merging.
 * `--ref`: `<FASTA path>` (required): Reference sequence.
 * `--outdir`: `<path>` (default: `results`): Output directory for pipeline results.
-* `--annotation`: `.gff` | `.gff3` | `.gff.gz` | `.gff3.gz` | `.bed` (optional): Annotation for targeted Qualimap QC. Compressed GFF files are decompressed automatically.
+* `--annotation`: `.gff` | `.gff3` | `.gff.gz` | `.gff3.gz` | `.bed` (optional): Annotation for targeted Qualimap QC. GFF input also enables SnpEff by default and must contain GFF3 gene models when SnpEff is enabled. Compressed GFF files are decompressed automatically.
 * `--bwa_index`: `<directory path>` (optional): Pre-built BWA-mem2 index directory.
 * `--minibwa_index`: `<directory path>` (optional): Pre-built minibwa index directory containing the reference prefix and `.l2b`/`.mbw` files; it is not compatible with BWA-mem2 indexes.
 * `--bowtie2_index`: `<directory path>` (optional): Pre-built Bowtie2 index directory.
@@ -161,17 +162,22 @@ Minibwa indexes are different from BWA-mem2 indexes. A directory supplied with `
 * `--aligner`: `bwa-mem2` | `minibwa` | `bowtie2` (default: `bwa-mem2`): Minibwa uses its native `map` command and a separate index format.
 * `--markdup_tool`: `bamsormadup` | `gatk` | `sambamba` | `fastdup` (default: `bamsormadup`).
 * `--kmer_analysis`: `true` | `false` (default: `false`): Enable the experimental k-mer QC branch using `sourmash` and `kat`. This requires read inputs and is not supported with `--start_at call`.
-* `--save_bams`: `none` | `merged` | `all` (default: `none`): Choose which BAMs to publish under `results/aligned`; `merged` publishes merged BAMs only, while `all` publishes individual and merged BAMs.
+* `--save_bams`: `none` | `ind` | `merged` | `all` | `true` | `false` (default: automatic): Publish individual BAMs with `ind`, merged BAMs with `merged`, both with `all` or `true`, and neither with `none` or `false`. By default, both are published when stopping at alignment; otherwise neither is published.
 * `--caller`: `freebayes` | `gatk` | `ensemble` (default: `freebayes`).
 * `--error_estimate`: `true` | `false` (default: `false`).
 * `--error_estimate_caller`: `freebayes` | `gatk` | `null` (default: follows `--caller`, except `--caller ensemble` defaults to `freebayes`): Caller for the optional per-library error-estimation branch.
 * `--popgen`: `true` | `false` (default: `false`): Run PCA and phylogenetic tree analysis from the final cohort VCF and add results to MultiQC.
+* `--snpeff`: `true` | `false` (default: automatic): Annotate the final filtered cohort VCF and include variant-effect and gene summaries in MultiQC. Automatically enabled for a GFF/GFF3 `--annotation` and disabled otherwise; use `--snpeff false` to opt out. When enabled, an existing GFF3 annotation is required even if `--stop_at` is before filtering; annotation is skipped for those shorter runs.
 * `--publish_dir_mode`: `copy` | `copyNoFollow` | `link` | `move` | `rellink` | `symlink` (default: `copy`): Controls how result files are published. See the [Nextflow documentation](https://docs.seqera.io/nextflow/reference/process#mode) for details.
 
 #### Tool-Specific Arguments
 
 * `--fastp_args`: `<argument string>` (default: empty): Additional arguments passed to Fastp.
-* `--trimmomatic_args`: `<argument string>` (default: `ILLUMINACLIP:TruSeq3-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36`): Additional arguments passed to Trimmomatic.
+* `--trimmomatic_args`: `<argument string>` (default: `ILLUMINACLIP:TruSeq3-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36`): Additional arguments passed to Trimmomatic. The default uses Illumina TruSeq3 adapters. For other sequencing platforms, substitute the adapter file:
+  - **Illumina TruSeq (standard)**: `TruSeq3-PE.fa` (default)
+  - **MGI DNBSEQ / Nextera**: `NexteraPE-PE.fa` → Use `--trimmomatic_args "ILLUMINACLIP:NexteraPE-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:36"`
+  - **Illumina TruSeq (older)**: `TruSeq2-PE.fa`
+  - Trimmomatic automatically allocates Java heap memory based on task resources to prevent out-of-memory errors during compression.
 * `--kmer_sourmash_args`: `<argument string>` (default: empty): Additional arguments passed to sourmash sketch.
 * `--kmer_sourmash_compare_args`: `<argument string>` (default: empty): Additional arguments passed to sourmash compare.
 * `--kmer_kat_args`: `<argument string>` (default: empty): Additional arguments passed to KAT hist/gcp.
@@ -234,6 +240,14 @@ These parameters mask individual genotype calls that fail the configured depth (
 
 Note: The pipeline performs very basic population genetics analysis (PCA and phylogeny). For a more comprehensive analysis, it is recommended to use the resulting VCF files in a dedicated workflow, such as [scalepopgen](https://github.com/Popgen48/scalepopgen), or the R packages [tidypopgen](https://evolecolgroup.github.io/tidypopgen) and [adegenet](https://github.com/thibautjombart/adegenet)/[poppr](https://grunwaldlab.github.io/poppr/) (which have fantastic documentation in the [Population genetics and genomics in R](https://grunwaldlab.github.io/Population_Genetics_in_R/) primer).
 
+### SnpEff annotation
+
+SnpEff builds a run-local database from `--ref` and the GFF3 file supplied with `--annotation`. Reference contig names must match the GFF3 exactly, feature coordinates must lie within the reference, and gene/transcript models must have GFF3 `ID` and `Parent` relationships. An embedded GFF3 FASTA section is ignored in favor of `--ref`. GFF2 and BED cannot be used for SnpEff. The default SnpEff genetic code is used; genomes or contigs needing a different codon table require separate analysis.
+
+The database is built without CDS or protein sequence comparison because those sequences are not supplied. Consequently, users should independently validate their annotation; predicted impacts are not clinical interpretations.
+
+`variants/annotation/` contains the annotated, indexed cohort VCF, SnpEff's CSV statistics, and a complete gene-summary TSV. The original filtered VCFs and population-genetics input are unchanged. The gene summary counts distinct chromosome/position/REF/annotated-ALT alleles per gene, deduplicating transcript annotations. Each impact and consequence count is deduplicated separately, so impact categories can overlap; intergenic annotations and annotations without a gene ID are excluded. MultiQC shows SnpEff's impact/effect statistics and the top 50 genes by allele count, with ties ordered by gene ID. Empty gene summaries are reported explicitly.
+
 ## Output Directory Structure
 
 Upon completion, the `--outdir` will contain the following structured directories:
@@ -241,8 +255,8 @@ Upon completion, the `--outdir` will contain the following structured directorie
 ```text
     results/
     ├── aligned/              # Optional BAM outputs when `--save_bams` is enabled
-    │   ├── ind/              # Individual aligned BAM/BAI pairs when `--save_bams all`
-    │   └── merged/           # Merged BAMs when `--save_bams merged` or `all`
+    │   ├── ind/              # Individual aligned BAM/BAI pairs with `ind`, `all`, or `true`
+    │   └── merged/           # Merged BAMs with `merged`, `all`, or `true`
     ├── error_estimates/      # CSV reports of replicate discordance rates
     ├── multiqc/              # Aggregated HTML QC report
     ├── population_genetics/  # PCA, phylogenetic tree, and intermediate population-genetics outputs
@@ -251,6 +265,7 @@ Upon completion, the `--outdir` will contain the following structured directorie
     │   └── sourmash/         # Sourmash signatures, comparison matrix, and plots
     ├── qc/                   # Individual QC reports (Fastp, FastQC, Qualimap, BCFtools)
     └── variants/
+        ├── annotation/       # SnpEff annotated cohort VCF/index, CSV statistics, and gene summary
         ├── error_estimate_libraries/ # Raw per-library VCFs used for error-rate estimation (`--error_estimate true`)
         │   └── filtered/      # Filtered per-library VCFs for error-estimation comparisons
         ├── fb_ind/           # Raw per-sample Freebayes VCFs (if using Freebayes individual mode)
@@ -278,7 +293,7 @@ Generated VCF filenames follow the same caller-prefix convention. Common example
 
 PopFun utilizes the following open-source tools via [Bioconda](https://bioconda.github.io/) and [Biocontainers](https://biocontainers.pro/):
 
-* [Fastp](https://github.com/OpenGene/fastp) [1.3.7] / [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) [0.12.1] / [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic) [0.41]
+* [Fastp](https://github.com/OpenGene/fastp) [1.3.7] / [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/) [0.12.1] / [Trimmomatic](http://www.usadellab.org/cms/?page=trimmomatic) [0.42]
 * [BWA-mem2](https://github.com/bwa-mem2/bwa-mem2) [2.3] / [minibwa](https://github.com/lh3/minibwa) [0.7] / [Bowtie2](https://bowtie-mac.sourceforge.net/bowtie2/index.shtml) [2.5.5]
 * [Samtools](http://www.htslib.org/) [1.24] / [BCFtools](http://samtools.github.io/bcftools/) [1.24]
 * [GATK4](https://gatk.broadinstitute.org/hc/en-us) [4.7.0.0]
@@ -289,6 +304,7 @@ PopFun utilizes the following open-source tools via [Bioconda](https://bioconda.
 * [Freebayes](https://github.com/freebayes/freebayes) [1.3.10]
 * [RTG Tools](https://github.com/RealTimeGenomics/rtg-tools) [3.13] (`vcfeval` for optional ensemble matching)
 * [BEDOPS](https://bedops.readthedocs.io/en/latest/) [2.4.42] (gff2bed)
+* [SnpEff](https://pcingola.github.io/SnpEff/) [5.4c]
 * [Qualimap](http://qualimap.conesalab.org/) [2.3]
 * [MultiQC](https://multiqc.info/) [1.35]
 * [IQ-TREE](http://www.iqtree.org/) [3.1.3] / [MrBayes](http://nbisweden.github.io/MrBayes/) [3.2.7]
