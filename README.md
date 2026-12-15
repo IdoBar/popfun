@@ -162,7 +162,7 @@ Minibwa indexes are different from BWA-mem2 indexes. A directory supplied with `
 * `--aligner`: `bwa-mem2` | `minibwa` | `bowtie2` (default: `bwa-mem2`): Minibwa uses its native `map` command and a separate index format.
 * `--markdup_tool`: `bamsormadup` | `gatk` | `sambamba` | `fastdup` (default: `bamsormadup`).
 * `--kmer_analysis`: `true` | `false` (default: `false`): Enable the experimental k-mer QC branch using `sourmash` and `kat`. This requires read inputs and is not supported with `--start_at call`.
-* `--save_bams`: `none` | `merged` | `all` (default: `none`): Choose which BAMs to publish under `results/aligned`; `merged` publishes merged BAMs only, while `all` publishes individual and merged BAMs.
+* `--save_bams`: `none` | `ind` | `merged` | `all` | `true` | `false` (default: automatic): Publish individual BAMs with `ind`, merged BAMs with `merged`, both with `all` or `true`, and neither with `none` or `false`. By default, both are published when stopping at alignment; otherwise neither is published.
 * `--caller`: `freebayes` | `gatk` | `ensemble` (default: `freebayes`).
 * `--error_estimate`: `true` | `false` (default: `false`).
 * `--error_estimate_caller`: `freebayes` | `gatk` | `null` (default: follows `--caller`, except `--caller ensemble` defaults to `freebayes`): Caller for the optional per-library error-estimation branch.
@@ -255,8 +255,8 @@ Upon completion, the `--outdir` will contain the following structured directorie
 ```text
     results/
     ├── aligned/              # Optional BAM outputs when `--save_bams` is enabled
-    │   ├── ind/              # Individual aligned BAM/BAI pairs when `--save_bams all`
-    │   └── merged/           # Merged BAMs when `--save_bams merged` or `all`
+    │   ├── ind/              # Individual aligned BAM/BAI pairs with `ind`, `all`, or `true`
+    │   └── merged/           # Merged BAMs with `merged`, `all`, or `true`
     ├── error_estimates/      # CSV reports of replicate discordance rates
     ├── multiqc/              # Aggregated HTML QC report
     ├── population_genetics/  # PCA, phylogenetic tree, and intermediate population-genetics outputs

@@ -27,6 +27,7 @@ workflow POPFUN {
     def valid_error_estimate_callers = ['freebayes', 'gatk']
     def valid_freebayes_region_splitters = ['fai', 'coverage']
     def valid_freebayes_coverage_tools = ['sambamba', 'mosdepth']
+    def valid_save_bams = ['none', 'ind', 'merged', 'all', 'true', 'false']
     def parseWholeNumberParam = { value, name ->
         try {
             def parsed = new BigDecimal(value.toString().trim())
@@ -46,6 +47,9 @@ workflow POPFUN {
     }
     if (!valid_stop_steps.contains(params.stop_at)) {
         error "Invalid --stop_at '${params.stop_at}'. Supported values: ${valid_stop_steps.join(', ')}"
+    }
+    if (params.save_bams != null && !valid_save_bams.contains(params.save_bams.toString())) {
+        error "Invalid --save_bams '${params.save_bams}'. Supported values: ${valid_save_bams.join(', ')}"
     }
     if (!valid_aligners.contains(params.aligner)) {
         error "Invalid --aligner '${params.aligner}'. Supported values: ${valid_aligners.join(', ')}"
